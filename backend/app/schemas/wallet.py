@@ -53,3 +53,16 @@ class WalletResponse(BaseModel):
 class WalletWithBalanceResponse(WalletResponse):
     current_balance: int
 
+
+class WalletBalanceReconcileRequest(BaseModel):
+    target_balance: int = Field(
+        description="Số dư thực tế muốn đặt lại cho ví (VND, số nguyên; có thể đặt về 0)"
+    )
+    note: str | None = Field(default=None, max_length=200)
+
+
+class WalletDeleteResponse(BaseModel):
+    message: str
+    deleted_wallet_id: uuid.UUID
+    auto_provisioned_wallet_id: uuid.UUID | None = None
+

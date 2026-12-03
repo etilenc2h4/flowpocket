@@ -11,6 +11,8 @@ from app.schemas.wallet import (
     WalletUpdate,
     WalletResponse,
     WalletWithBalanceResponse,
+    WalletBalanceReconcileRequest,
+    WalletDeleteResponse,
 )
 from app.services.wallet_service import (
     create_wallet,
@@ -18,6 +20,8 @@ from app.services.wallet_service import (
     get_wallet_by_id,
     calculate_wallet_balance,
     update_wallet,
+    reconcile_wallet_balance,
+    delete_wallet_permanently,
 )
 
 router = APIRouter(prefix="/wallets", tags=["Wallets"])
@@ -84,4 +88,33 @@ def update_existing_wallet(
     """Cập nhật thông tin ví hoặc lưu trữ/ẩn ví"""
     wallet = update_wallet(db, current_user.id, wallet_id, data)
     return WalletResponse.model_validate(wallet)
+
+
+@router.post(
+    "/{wallet_id}/reconcile-balance",
+    response_model=WalletWithBalanceResponse,
+    dependencies=[Depends(verify_csrf)],
+)
+def reconcile_balance(
+    wallet_id: uuid.UUID,
+    data: WalletBalanceReconcileRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Chốt lại số dư thực tế của ví (hoặc đặt nhanh về 0 đ)"""
+    return reconcile_wallet_balance(db, current_user.id, wallet_id, data)
+
+
+@router.delete(
+    "/{wallet_id}",
+    response_model=WalletDeleteResponse,
+    dependencies=[Depends(verify_csrf)],
+)
+def remove_wallet(
+    wallet_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Xóa vĩnh viễn một ví (tự động cấp lại ví Tiền mặt 0 đ nếu đây là ví cuối cùng)"""
+    return delete_wallet_permanently(db, current_user.id, wallet_id)
 

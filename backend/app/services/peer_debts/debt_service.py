@@ -341,6 +341,35 @@ def cancel_debt(db: Session, user_id: uuid.UUID, debt_id: uuid.UUID) -> PeerDebt
     return to_peer_debt_response(db, debt, user_id)
 
 
+def delete_debt_permanently(db: Session, user_id: uuid.UUID, debt_id: uuid.UUID) -> dict:
+    """
+    Xóa vĩnh viễn khoản nợ khỏi Sổ nợ 1-1:
+    - Khoản nợ thủ công (không gắn P2P với tài khoản khác): chủ tạo được phép xóa bất kỳ lúc nào.
+    - Khoản nợ P2P hai chiều: chỉ được xóa nếu đã CANCELLED (tránh xóa đơn phương nợ P2P đang hoạt động của người khác).
+    """
+    debt = db.execute(
+        select(PeerDebt).where(PeerDebt.id == debt_id).with_for_update()
+    ).scalar_one_or_none()
+    debt = assert_debt_access(debt, user_id)
+
+    is_p2p = bool(debt.creditor_user_id and debt.debtor_user_id)
+    if is_p2p and debt.status not in ("CANCELLED",):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Khoản nợ P2P hai chiều chỉ có thể xóa hẳn sau khi đã hủy để bảo vệ đồng bộ với đối tác.",
+        )
+
+    if debt.creator_user_id != user_id and debt.creditor_user_id != user_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bạn không có quyền xóa khoản nợ này",
+        )
+
+    db.delete(debt)
+    db.commit()
+    return {"message": "Đã xóa khoản nợ khỏi sổ thành công", "deleted_id": str(debt_id)}
+
+
 def approve_debt(
     db: Session,
     user_id: uuid.UUID,

@@ -3,6 +3,9 @@
 import React, { useState, useEffect } from "react";
 import { useAuth } from "./auth-context";
 import { notificationService } from "@/features/notifications/notification-service";
+import { personalFinanceService } from "@/features/personal-finance/personal-finance-service";
+import { Wallet } from "@/features/personal-finance/types";
+import { DataCleanupModal } from "@/features/personal-finance/components/data-cleanup-modal";
 import {
   LogOut,
   ShieldAlert,
@@ -16,6 +19,7 @@ import {
   Save,
   Loader2,
   AlertCircle,
+  RotateCcw,
 } from "lucide-react";
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
@@ -38,6 +42,8 @@ export function UserProfile() {
   const [loadingAction, setLoadingAction] = useState(false);
   const [pushLoading, setPushLoading] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [cleanupOpen, setCleanupOpen] = useState(false);
+  const [wallets, setWallets] = useState<Wallet[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -308,6 +314,28 @@ export function UserProfile() {
         </div>
       )}
 
+      {/* Data Cleanup & Reset Center shortcut */}
+      <div className="bg-rose-50/60 border border-rose-200/80 rounded-xl p-3.5 flex items-center justify-between gap-3">
+        <div className="text-xs">
+          <span className="font-bold text-rose-900 block">Dọn dẹp & Đặt lại sổ ghi chú</span>
+          <span className="text-[11px] text-rose-700/80">
+            Xóa giao dịch theo tháng/toàn bộ, đặt lại số dư ví về 0 đ hoặc xóa cấu hình ví
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={async () => {
+            const res = await personalFinanceService.getWallets(true);
+            if (res.data) setWallets(res.data);
+            setCleanupOpen(true);
+          }}
+          className="px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1.5 shrink-0 cursor-pointer transition"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          <span>Mở dọn sổ</span>
+        </button>
+      </div>
+
       {/* Session controls */}
       <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
         <button
@@ -330,6 +358,18 @@ export function UserProfile() {
           <span>Thu hồi mọi phiên</span>
         </button>
       </div>
+
+      <DataCleanupModal
+        isOpen={cleanupOpen}
+        wallets={wallets}
+        onClose={() => setCleanupOpen(false)}
+        onSuccess={() => {
+          setMsg("Đã dọn dẹp dữ liệu sổ thành công!");
+          if (typeof window !== "undefined") {
+            window.location.reload();
+          }
+        }}
+      />
     </div>
   );
 }

@@ -14,6 +14,8 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   Globe,
+  Trash2,
+  RotateCcw,
 } from "lucide-react";
 import { MoneyInput } from "@/components/ui/money-input";
 import { qrPaymentService } from "@/features/qr-payments/qr-service";
@@ -39,6 +41,10 @@ export function WalletModal({ isOpen, onClose, onSuccess, walletToEdit }: Wallet
   const [isDefaultSpending, setIsDefaultSpending] = useState(false);
   const [isPublicVisible, setIsPublicVisible] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [reconciling, setReconciling] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [targetBalance, setTargetBalance] = useState<number>(0);
+  const [showReconcile, setShowReconcile] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -67,6 +73,8 @@ export function WalletModal({ isOpen, onClose, onSuccess, walletToEdit }: Wallet
         setIsDefaultPayout(Boolean(walletToEdit.is_default_payout));
         setIsDefaultSpending(Boolean(walletToEdit.is_default_spending));
         setIsPublicVisible(walletToEdit.is_public_visible ?? true);
+        setTargetBalance(walletToEdit.current_balance);
+        setShowReconcile(false);
       } else {
         setName("");
         setWalletType("CASH");
@@ -138,6 +146,41 @@ export function WalletModal({ isOpen, onClose, onSuccess, walletToEdit }: Wallet
       setError(res.error || (isEditing ? "Không thể cập nhật ví" : "Không thể tạo ví mới"));
     }
     setLoading(false);
+  };
+
+  const handleReconcileBalance = async (newBal: number) => {
+    if (!walletToEdit) return;
+    setError(null);
+    setReconciling(true);
+    const res = await personalFinanceService.reconcileWalletBalance(walletToEdit.id, newBal);
+    setReconciling(false);
+    if (res.data) {
+      onSuccess();
+      onClose();
+    } else {
+      setError(res.error || "Không thể điều chỉnh số dư ví");
+    }
+  };
+
+  const handleDeleteWallet = async () => {
+    if (!walletToEdit) return;
+    if (
+      !confirm(
+        `Xóa vĩnh viễn ví "${walletToEdit.name}" cùng toàn bộ giao dịch trong ví này? (Nếu đây là ví cuối cùng, hệ thống sẽ tự tạo lại ví Tiền mặt 0 đ).`
+      )
+    ) {
+      return;
+    }
+    setError(null);
+    setDeleting(true);
+    const res = await personalFinanceService.deleteWallet(walletToEdit.id);
+    setDeleting(false);
+    if (res.data) {
+      onSuccess();
+      onClose();
+    } else {
+      setError(res.error || "Không thể xóa ví");
+    }
   };
 
   return (
@@ -331,38 +374,116 @@ export function WalletModal({ isOpen, onClose, onSuccess, walletToEdit }: Wallet
             />
           )}
 
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-            >
-              Hủy
-            </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className={`flex items-center gap-1.5 px-4 py-2 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors disabled:opacity-50 cursor-pointer ${
-                isEditing ? "bg-amber-600 hover:bg-amber-700" : "bg-sky-600 hover:bg-sky-700"
-              }`}
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  <span>Đang lưu...</span>
-                </>
-              ) : isEditing ? (
-                <>
-                  <Check className="h-3.5 w-3.5" />
-                  <span>Lưu thay đổi</span>
-                </>
-              ) : (
-                <>
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Tạo ví</span>
-                </>
+          {/* Chốt lại số dư thực tế / Đặt về 0 đ khi chỉnh sửa ví */}
+          {isEditing && walletToEdit && (
+            <div className="p-3 bg-amber-50/70 border border-amber-200/80 rounded-xl space-y-2.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <div>
+                  <span className="font-bold text-amber-950 block">Số dư hiện tại trong sổ</span>
+                  <span className="font-extrabold text-sm text-slate-900">
+                    {walletToEdit.current_balance.toLocaleString("vi-VN")} đ
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {walletToEdit.current_balance !== 0 && (
+                    <button
+                      type="button"
+                      disabled={reconciling}
+                      onClick={() => handleReconcileBalance(0)}
+                      className="px-2.5 py-1.5 bg-white hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      <span>Đặt về 0 đ</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowReconcile(!showReconcile)}
+                    className="px-2.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-[11px] font-bold cursor-pointer transition"
+                  >
+                    {showReconcile ? "Ẩn" : "Chốt số dư"}
+                  </button>
+                </div>
+              </div>
+
+              {showReconcile && (
+                <div className="pt-2 border-t border-amber-200/70 space-y-2">
+                  <MoneyInput
+                    label="Nhập số dư thực tế mới (VND)"
+                    value={targetBalance}
+                    onChange={setTargetBalance}
+                    placeholder="0"
+                  />
+                  <button
+                    type="button"
+                    disabled={reconciling}
+                    onClick={() => handleReconcileBalance(targetBalance)}
+                    className="w-full py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    {reconciling ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Check className="h-3.5 w-3.5" />
+                    )}
+                    <span>Cập nhật số dư ví thành {targetBalance.toLocaleString("vi-VN")} đ</span>
+                  </button>
+                </div>
               )}
-            </button>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-2 pt-2">
+            {isEditing ? (
+              <button
+                type="button"
+                disabled={deleting || loading}
+                onClick={handleDeleteWallet}
+                className="px-3 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg flex items-center gap-1 transition cursor-pointer disabled:opacity-50"
+              >
+                {deleting ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="h-3.5 w-3.5" />
+                )}
+                <span>Xóa ví</span>
+              </button>
+            ) : (
+              <span />
+            )}
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                disabled={loading || deleting}
+                className={`flex items-center gap-1.5 px-4 py-2 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors disabled:opacity-50 cursor-pointer ${
+                  isEditing ? "bg-amber-600 hover:bg-amber-700" : "bg-sky-600 hover:bg-sky-700"
+                }`}
+              >
+                {loading ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Đang lưu...</span>
+                  </>
+                ) : isEditing ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" />
+                    <span>Lưu thay đổi</span>
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Tạo ví</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </form>
       </div>

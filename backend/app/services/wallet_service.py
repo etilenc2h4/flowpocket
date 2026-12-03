@@ -1,11 +1,19 @@
 import uuid
+from datetime import datetime, timezone
 from sqlalchemy.orm import Session
-from sqlalchemy import select, func, case, update
+from sqlalchemy import select, func, case, update, delete
 from fastapi import HTTPException, status
 
 from app.models.wallet import Wallet
 from app.models.transaction import WalletTransaction
-from app.schemas.wallet import WalletCreate, WalletUpdate, WalletWithBalanceResponse
+from app.models.incoming_payment_request import IncomingPaymentRequest
+from app.schemas.wallet import (
+    WalletCreate,
+    WalletUpdate,
+    WalletWithBalanceResponse,
+    WalletBalanceReconcileRequest,
+    WalletDeleteResponse,
+)
 
 
 def calculate_wallet_balance(db: Session, wallet: Wallet) -> int:
@@ -221,3 +229,124 @@ def update_wallet(
     db.commit()
     db.refresh(wallet)
     return wallet
+
+
+def reconcile_wallet_balance(
+    db: Session,
+    user_id: uuid.UUID,
+    wallet_id: uuid.UUID,
+    data: WalletBalanceReconcileRequest,
+) -> WalletWithBalanceResponse:
+    """
+    Chốt / Đặt lại số dư thực tế của ví về target_balance (kể cả 0 đ):
+    - Nếu ví chưa có giao dịch nào & target_balance >= 0: cập nhật thẳng opening_balance.
+    - Ngược lại: ghi nhận 1 bút toán điều chỉnh ADJUSTMENT_IN / ADJUSTMENT_OUT cho phần chênh lệch
+      để số dư khớp tuyệt đối mà vẫn giữ trọn lịch sử sổ cái.
+    """
+    wallet = get_wallet_by_id(db, user_id, wallet_id)
+    current_balance = calculate_wallet_balance(db, wallet)
+    diff = data.target_balance - current_balance
+
+    if diff != 0:
+        tx_count = int(
+            db.execute(
+                select(func.count(WalletTransaction.id)).where(
+                    WalletTransaction.wallet_id == wallet.id
+                )
+            ).scalar_one()
+        )
+        if tx_count == 0 and data.target_balance >= 0:
+            wallet.opening_balance = data.target_balance
+        else:
+            tx_type = "ADJUSTMENT_IN" if diff > 0 else "ADJUSTMENT_OUT"
+            default_desc = (
+                "Đặt lại số dư ví về 0 đ"
+                if data.target_balance == 0
+                else f"Điều chỉnh số dư thực tế ({data.target_balance:,} đ)".replace(",", ".")
+            )
+            adj_tx = WalletTransaction(
+                owner_user_id=user_id,
+                wallet_id=wallet.id,
+                transaction_type=tx_type,
+                amount=abs(diff),
+                category_id=None,
+                description=(data.note.strip() if data.note and data.note.strip() else default_desc)[:255],
+                transaction_date=datetime.now(timezone.utc),
+                source_type="BALANCE_ADJUSTMENT",
+            )
+            db.add(adj_tx)
+
+    db.commit()
+    db.refresh(wallet)
+    new_balance = calculate_wallet_balance(db, wallet)
+
+    return WalletWithBalanceResponse(
+        id=wallet.id,
+        owner_user_id=wallet.owner_user_id,
+        name=wallet.name,
+        wallet_type=wallet.wallet_type,
+        currency=wallet.currency,
+        opening_balance=wallet.opening_balance,
+        bank_code=wallet.bank_code,
+        bank_name=wallet.bank_name,
+        account_number=wallet.account_number,
+        account_holder_name=wallet.account_holder_name,
+        is_default_payout=wallet.is_default_payout,
+        is_default_spending=wallet.is_default_spending,
+        is_public_visible=wallet.is_public_visible,
+        is_archived=wallet.is_archived,
+        created_at=wallet.created_at,
+        current_balance=new_balance,
+    )
+
+
+def delete_wallet_permanently(
+    db: Session,
+    user_id: uuid.UUID,
+    wallet_id: uuid.UUID,
+) -> WalletDeleteResponse:
+    """
+    Xóa vĩnh viễn 1 ví cùng toàn bộ giao dịch & yêu cầu QR gắn trực tiếp với ví đó.
+    Nếu đây là ví hoạt động cuối cùng của user, tự động cấp lại ví 'Tiền mặt' (0 đ) để app luôn sẵn sàng.
+    """
+    wallet = get_wallet_by_id(db, user_id, wallet_id)
+    wallet_name = wallet.name
+
+    # Remove RESTRICT-constrained incoming QR requests owned by user on this wallet
+    db.execute(
+        delete(IncomingPaymentRequest).where(
+            IncomingPaymentRequest.user_id == user_id,
+            IncomingPaymentRequest.target_wallet_id == wallet.id,
+        )
+    )
+    db.delete(wallet)
+    db.flush()
+
+    remaining_active = int(
+        db.execute(
+            select(func.count(Wallet.id)).where(
+                Wallet.owner_user_id == user_id,
+                Wallet.is_archived.is_(False),
+            )
+        ).scalar_one()
+    )
+
+    auto_wallet_id: uuid.UUID | None = None
+    if remaining_active == 0:
+        fallback = Wallet(
+            owner_user_id=user_id,
+            name="Tiền mặt",
+            wallet_type="CASH",
+            currency="VND",
+            opening_balance=0,
+        )
+        db.add(fallback)
+        db.flush()
+        auto_wallet_id = fallback.id
+
+    db.commit()
+    return WalletDeleteResponse(
+        message=f"Đã xóa ví '{wallet_name}' thành công",
+        deleted_wallet_id=wallet_id,
+        auto_provisioned_wallet_id=auto_wallet_id,
+    )

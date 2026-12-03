@@ -12,6 +12,8 @@ from app.models.peer_debt import PeerDebt
 from app.schemas.transaction import (
     TransactionCreate,
     TransactionUpdate,
+    TransactionBulkDeleteRequest,
+    TransactionDeleteResponse,
     TransactionSplitRequest,
     TransactionSplitResponse,
     TransferCreate,
@@ -176,6 +178,113 @@ def update_transaction(
         source_id=tx.source_id,
         splits=_serialize_splits(db, list(tx.splits)),
         created_at=tx.created_at,
+    )
+
+
+PROTECTED_GROUP_SOURCES = {
+    "GROUP_EXPENSE",
+    "GROUP_SETTLEMENT",
+    "GROUP_FUND",
+    "GROUP_EXPENSE_REFUND",
+}
+
+
+def _collect_deletable_transactions(
+    db: Session,
+    user_id: uuid.UUID,
+    tx_ids: list[uuid.UUID],
+    allow_group_synced: bool = False,
+) -> list[WalletTransaction]:
+    rows = list(
+        db.execute(
+            select(WalletTransaction).where(
+                WalletTransaction.id.in_(tx_ids),
+                WalletTransaction.owner_user_id == user_id,
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not rows:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy giao dịch hoặc bạn không có quyền xóa",
+        )
+
+    to_delete_map: dict[uuid.UUID, WalletTransaction] = {}
+    transfer_group_ids: set[uuid.UUID] = set()
+
+    for tx in rows:
+        if not allow_group_synced and (
+            tx.source_type in PROTECTED_GROUP_SOURCES
+            or tx.transaction_type.startswith("GROUP_")
+            or tx.transaction_type.startswith("FUND_")
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Giao dịch này được đồng bộ từ Chi tiêu nhóm / Quỹ nhóm. Vui lòng hủy tại tab Chi tiêu nhóm hoặc dùng Trung tâm Dọn sổ.",
+            )
+        to_delete_map[tx.id] = tx
+        if tx.transfer_group_id:
+            transfer_group_ids.add(tx.transfer_group_id)
+
+    # Atomic transfer pair deletion: deleting one leg also deletes its paired leg
+    if transfer_group_ids:
+        paired = list(
+            db.execute(
+                select(WalletTransaction).where(
+                    WalletTransaction.owner_user_id == user_id,
+                    WalletTransaction.transfer_group_id.in_(transfer_group_ids),
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for p in paired:
+            to_delete_map[p.id] = p
+
+    return list(to_delete_map.values())
+
+
+def delete_transaction(
+    db: Session, user_id: uuid.UUID, transaction_id: uuid.UUID
+) -> TransactionDeleteResponse:
+    """
+    Xóa một giao dịch cá nhân (nếu là chuyển ví sẽ tự động xóa nguyên tử cả 2 đầu TRANSFER_OUT & TRANSFER_IN).
+    Số dư ví tự động tính lại chính xác ngay lập tức.
+    """
+    txs = _collect_deletable_transactions(db, user_id, [transaction_id])
+    deleted_ids = [t.id for t in txs]
+    for t in txs:
+        db.delete(t)
+    db.commit()
+
+    msg = (
+        "Đã xóa cặp giao dịch chuyển ví thành công"
+        if len(deleted_ids) > 1
+        else "Đã xóa giao dịch thành công"
+    )
+    return TransactionDeleteResponse(
+        message=msg,
+        deleted_count=len(deleted_ids),
+        deleted_ids=deleted_ids,
+    )
+
+
+def bulk_delete_transactions(
+    db: Session, user_id: uuid.UUID, data: TransactionBulkDeleteRequest
+) -> TransactionDeleteResponse:
+    """Xóa hàng loạt nhiều giao dịch cá nhân đã chọn."""
+    txs = _collect_deletable_transactions(db, user_id, data.transaction_ids)
+    deleted_ids = [t.id for t in txs]
+    for t in txs:
+        db.delete(t)
+    db.commit()
+
+    return TransactionDeleteResponse(
+        message=f"Đã xóa {len(deleted_ids)} giao dịch thành công",
+        deleted_count=len(deleted_ids),
+        deleted_ids=deleted_ids,
     )
 
 

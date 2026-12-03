@@ -10,6 +10,8 @@ from app.core.csrf import verify_csrf
 from app.schemas.transaction import (
     TransactionCreate,
     TransactionUpdate,
+    TransactionBulkDeleteRequest,
+    TransactionDeleteResponse,
     TransactionSplitRequest,
     TransactionSplitResponse,
     TransferCreate,
@@ -19,6 +21,8 @@ from app.schemas.transaction import (
 from app.services.transaction_service import (
     create_transaction,
     update_transaction,
+    delete_transaction,
+    bulk_delete_transactions,
     split_transaction,
     get_transaction_splits,
     create_transfer,
@@ -96,6 +100,34 @@ def edit_transaction(
 ):
     """Cập nhật danh mục hoặc ghi chú của giao dịch trong lịch sử"""
     return update_transaction(db, current_user.id, transaction_id, data)
+
+
+@router.delete(
+    "/{transaction_id}",
+    response_model=TransactionDeleteResponse,
+    dependencies=[Depends(verify_csrf)],
+)
+def remove_transaction(
+    transaction_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Xóa một giao dịch cá nhân (tự động xóa cả 2 chiều nếu là giao dịch chuyển ví)"""
+    return delete_transaction(db, current_user.id, transaction_id)
+
+
+@router.post(
+    "/bulk-delete",
+    response_model=TransactionDeleteResponse,
+    dependencies=[Depends(verify_csrf)],
+)
+def remove_transactions_bulk(
+    data: TransactionBulkDeleteRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Xóa nhanh hàng loạt nhiều giao dịch cá nhân đã chọn"""
+    return bulk_delete_transactions(db, current_user.id, data)
 
 
 @router.get("/{transaction_id}/splits", response_model=list[TransactionSplitResponse])

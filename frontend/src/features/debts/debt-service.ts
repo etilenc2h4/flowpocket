@@ -53,6 +53,12 @@ export const debtService = {
     });
   },
 
+  delete: async (id: string) => {
+    return apiRequest<{ message: string; deleted_id: string }>(`/api/v1/debts/${id}`, {
+      method: "DELETE",
+    });
+  },
+
   approve: async (
     id: string,
     data?: { wallet_id?: string | null; sync_wallet?: boolean }

@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Filter,
   Tag,
+  RotateCcw,
 } from "lucide-react";
 import { QRPaymentModal } from "@/features/qr-payments/qr-payment-modal";
 import { QRScannerModal } from "@/features/qr-payments/qr-scanner-modal";
@@ -24,6 +25,7 @@ import { PersonalTransactionList } from "./components/personal-transaction-list"
 import { PersonalBreakdownReports } from "./components/personal-breakdown-reports";
 import { CategoryManagerModal } from "./components/category-manager-modal";
 import { SplitTransactionModal } from "./components/split-transaction-modal";
+import { DataCleanupModal } from "./components/data-cleanup-modal";
 
 import { usePersonalFinance } from "./hooks/use-personal-finance";
 
@@ -74,6 +76,7 @@ export function PersonalDashboard() {
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [qrScannerOpen, setQrScannerOpen] = useState(false);
   const [categoryManagerOpen, setCategoryManagerOpen] = useState(false);
+  const [cleanupModalOpen, setCleanupModalOpen] = useState(false);
   const [txToEditOrSplit, setTxToEditOrSplit] = useState<Transaction | null>(null);
 
   // Trạng thái ẩn/hiển thị số dư (bảo mật riêng tư)
@@ -176,6 +179,16 @@ export function PersonalDashboard() {
 
         {/* Action buttons: Category, Filter & Refresh */}
         <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setCleanupModalOpen(true)}
+            title="Dọn dẹp / Đặt lại sổ ghi chú"
+            className="flex items-center gap-1 py-1.5 px-2.5 text-xs font-semibold rounded-xl border bg-white border-rose-200 text-rose-600 hover:bg-rose-50 transition-all cursor-pointer"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Dọn sổ</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setCategoryManagerOpen(true)}
@@ -288,6 +301,7 @@ export function PersonalDashboard() {
             hasActiveFilters={hasActiveFilters}
             onResetFilters={resetFilters}
             onEditOrSplitTransaction={(tx) => setTxToEditOrSplit(tx)}
+            onTransactionDeleted={fetchData}
             formatVND={formatVND}
             formatAuditDateTime={formatAuditDateTime}
             formatFullAuditTimestamp={formatFullAuditTimestamp}
@@ -367,6 +381,13 @@ export function PersonalDashboard() {
         onClose={() => setTxToEditOrSplit(null)}
         onSuccess={fetchData}
         formatVND={formatVND}
+      />
+
+      <DataCleanupModal
+        isOpen={cleanupModalOpen}
+        wallets={summary?.wallets || []}
+        onClose={() => setCleanupModalOpen(false)}
+        onSuccess={fetchData}
       />
     </div>
   );
