@@ -14,6 +14,20 @@ jobs:
   test:
     name: Test & Lint FastAPI
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: flowpocket_test
+          POSTGRES_USER: flowpocket_test
+          POSTGRES_PASSWORD: flowpocket_test_pass
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     defaults:
       run:
         working-directory: backend
@@ -34,9 +48,11 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Run Pytest
-        run: pytest -v
+      - name: Run Alembic Migrations & Pytest
+        run: |
+          alembic upgrade head
+          pytest -v
         env:
           APP_ENV: test
-          DATABASE_URL: sqlite:///:memory:
+          DATABASE_URL: "postgresql+psycopg://flowpocket_test:flowpocket_test_pass@127.0.0.1:5432/flowpocket_test"
 

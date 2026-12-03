@@ -21,6 +21,6 @@ COPY . .
 # Expose default backend port
 EXPOSE 8001
 
-# Run FastAPI via Uvicorn
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8001"]
+# Run Alembic migrations then start FastAPI via Uvicorn
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8001"]
 

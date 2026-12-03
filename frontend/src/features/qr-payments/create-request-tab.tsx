@@ -46,10 +46,13 @@ export function CreateRequestTab({
   // Only bank wallets can receive VietQR
   const bankWallets = wallets.filter((w) => w.wallet_type === "BANK");
 
-  // Auto select default wallet
+  // Auto select default payout wallet first
   useEffect(() => {
     if (bankWallets.length > 0 && !selectedWalletId) {
-      const preferred = bankWallets.find((w) => w.bank_code && w.account_number) || bankWallets[0];
+      const preferred =
+        bankWallets.find((w) => w.is_default_payout && w.bank_code && w.account_number) ||
+        bankWallets.find((w) => w.bank_code && w.account_number) ||
+        bankWallets[0];
       setSelectedWalletId(preferred.id);
     }
   }, [bankWallets, selectedWalletId]);

@@ -127,6 +127,20 @@ export function PersonalWalletList({
                 <div className="text-sm sm:text-base font-bold text-slate-900 truncate">
                   {isRevealed ? formatVND(w.current_balance) : "•••••••• đ"}
                 </div>
+                {(w.is_default_payout || w.is_default_spending) && (
+                  <div className="flex items-center gap-1 flex-wrap mt-1.5">
+                    {w.is_default_payout && (
+                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        Nhận tiền mặc định
+                      </span>
+                    )}
+                    {w.is_default_spending && (
+                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
+                        Chi tiêu mặc định
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}

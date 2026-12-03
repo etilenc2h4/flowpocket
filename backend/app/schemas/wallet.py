@@ -12,6 +12,9 @@ class WalletCreate(BaseModel):
     bank_name: str | None = Field(default=None, max_length=100)
     account_number: str | None = Field(default=None, max_length=50)
     account_holder_name: str | None = Field(default=None, max_length=100)
+    is_default_payout: bool = Field(default=False, description="Tài khoản NHẬN tiền mặc định")
+    is_default_spending: bool = Field(default=False, description="Tài khoản CHUYỂN tiền / chi tiêu mặc định")
+    is_public_visible: bool = Field(default=True, description="Cho phép hiển thị trên profile công khai")
 
 
 class WalletUpdate(BaseModel):
@@ -21,6 +24,9 @@ class WalletUpdate(BaseModel):
     bank_name: str | None = Field(default=None, max_length=100)
     account_number: str | None = Field(default=None, max_length=50)
     account_holder_name: str | None = Field(default=None, max_length=100)
+    is_default_payout: bool | None = None
+    is_default_spending: bool | None = None
+    is_public_visible: bool | None = None
     is_archived: bool | None = None
 
 
@@ -37,6 +43,9 @@ class WalletResponse(BaseModel):
     bank_name: str | None = None
     account_number: str | None = None
     account_holder_name: str | None = None
+    is_default_payout: bool = False
+    is_default_spending: bool = False
+    is_public_visible: bool = True
     is_archived: bool
     created_at: datetime
 

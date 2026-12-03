@@ -87,6 +87,12 @@ class WalletTransaction(Base):
         "Category",
         back_populates="transactions",
     )
+    splits: Mapped[list["WalletTransactionSplit"]] = relationship(
+        "WalletTransactionSplit",
+        back_populates="parent_transaction",
+        cascade="all, delete-orphan",
+        order_by="WalletTransactionSplit.created_at.asc()",
+    )
 
     __table_args__ = (
         CheckConstraint("amount > 0", name="chk_wallet_transaction_amount_positive"),

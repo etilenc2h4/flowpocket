@@ -56,6 +56,21 @@ class Wallet(Base):
         String(100),
         nullable=True,
     )
+    is_default_payout: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        nullable=False,
+    )
+    is_default_spending: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        nullable=False,
+    )
+    is_public_visible: Mapped[bool] = mapped_column(
+        Boolean,
+        default=True,
+        nullable=False,
+    )
     is_archived: Mapped[bool] = mapped_column(
         Boolean,
         default=False,

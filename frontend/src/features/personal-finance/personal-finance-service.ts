@@ -3,6 +3,7 @@ import {
   Wallet,
   Category,
   Transaction,
+  TransactionSplit,
   FinancialSummary,
 } from "./types";
 
@@ -15,6 +16,9 @@ export interface CreateWalletPayload {
   bank_name?: string | null;
   account_number?: string | null;
   account_holder_name?: string | null;
+  is_default_payout?: boolean;
+  is_default_spending?: boolean;
+  is_public_visible?: boolean;
 }
 
 export interface UpdateWalletPayload {
@@ -25,6 +29,20 @@ export interface UpdateWalletPayload {
   bank_name?: string | null;
   account_number?: string | null;
   account_holder_name?: string | null;
+  is_default_payout?: boolean;
+  is_default_spending?: boolean;
+  is_public_visible?: boolean;
+}
+
+export interface CreateCategoryPayload {
+  name: string;
+  kind: "INCOME" | "EXPENSE";
+  icon_key?: string | null;
+}
+
+export interface UpdateCategoryPayload {
+  name?: string;
+  icon_key?: string | null;
 }
 
 export interface CreateTransactionPayload {
@@ -34,6 +52,22 @@ export interface CreateTransactionPayload {
   category_id?: string | null;
   description?: string | null;
   transaction_date: string;
+}
+
+export interface UpdateTransactionPayload {
+  category_id?: string | null;
+  description?: string | null;
+  transaction_date?: string;
+}
+
+export interface SplitItemPayload {
+  amount: number;
+  category_id?: string | null;
+  note?: string | null;
+  create_peer_debt?: boolean;
+  counterparty_name?: string | null;
+  counterparty_user_id?: string | null;
+  due_date?: string | null;
 }
 
 export interface TransferPayload {
@@ -59,20 +93,39 @@ export const personalFinanceService = {
 
   updateWallet: async (id: string, data: UpdateWalletPayload) => {
     return apiRequest<Wallet>(`/api/v1/wallets/${id}`, {
-      method: "PUT",
+      method: "PATCH",
       body: JSON.stringify(data),
     });
   },
 
-  deleteWallet: async (id: string) => {
-    return apiRequest<void>(`/api/v1/wallets/${id}`, {
-      method: "DELETE",
+  // Categories
+  getCategories: async (kind?: "INCOME" | "EXPENSE") => {
+    const qs = kind ? `?kind=${kind}` : "";
+    return apiRequest<Category[]>(`/api/v1/categories${qs}`);
+  },
+
+  createCategory: async (data: CreateCategoryPayload) => {
+    return apiRequest<Category>("/api/v1/categories", {
+      method: "POST",
+      body: JSON.stringify(data),
     });
   },
 
-  // Categories
-  getCategories: async () => {
-    return apiRequest<Category[]>("/api/v1/categories");
+  updateCategory: async (id: string, data: UpdateCategoryPayload) => {
+    return apiRequest<Category>(`/api/v1/categories/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  },
+
+  deleteCategory: async (id: string) => {
+    return apiRequest<{
+      message: string;
+      reassigned_transactions: number;
+      fallback_category_name: string;
+    }>(`/api/v1/categories/${id}`, {
+      method: "DELETE",
+    });
   },
 
   // Transactions
@@ -88,28 +141,30 @@ export const personalFinanceService = {
     });
   },
 
-  updateTransaction: async (id: string, data: Partial<CreateTransactionPayload>) => {
+  updateTransaction: async (id: string, data: UpdateTransactionPayload) => {
     return apiRequest<Transaction>(`/api/v1/transactions/${id}`, {
-      method: "PUT",
+      method: "PATCH",
       body: JSON.stringify(data),
     });
   },
 
-  deleteTransaction: async (id: string) => {
-    return apiRequest<void>(`/api/v1/transactions/${id}`, {
-      method: "DELETE",
+  splitTransaction: async (id: string, splits: SplitItemPayload[]) => {
+    return apiRequest<TransactionSplit[]>(`/api/v1/transactions/${id}/split`, {
+      method: "POST",
+      body: JSON.stringify({ splits }),
     });
+  },
+
+  getTransactionSplits: async (id: string) => {
+    return apiRequest<TransactionSplit[]>(`/api/v1/transactions/${id}/splits`);
   },
 
   // Transfer
   transfer: async (data: TransferPayload) => {
-    return apiRequest<{ source_transaction: Transaction; destination_transaction: Transaction }>(
-      "/api/v1/transactions/transfer",
-      {
-        method: "POST",
-        body: JSON.stringify(data),
-      }
-    );
+    return apiRequest<Transaction[]>("/api/v1/transactions/transfer", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
   },
 
   // Financial Summary
@@ -123,4 +178,3 @@ export const personalFinanceService = {
     return apiRequest<any[]>("/api/v1/groups");
   },
 };
-

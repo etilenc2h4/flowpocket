@@ -10,6 +10,9 @@ export interface Wallet {
   bank_name?: string | null;
   account_number?: string | null;
   account_holder_name?: string | null;
+  is_default_payout: boolean;
+  is_default_spending: boolean;
+  is_public_visible: boolean;
   is_archived: boolean;
   created_at: string;
 }
@@ -22,6 +25,18 @@ export interface Category {
   icon_key: string | null;
   is_archived: boolean;
   is_system: boolean;
+}
+
+export interface TransactionSplit {
+  id: string;
+  parent_transaction_id: string;
+  category_id: string | null;
+  category_name: string | null;
+  amount: number;
+  note: string | null;
+  peer_debt_id: string | null;
+  counterparty_name: string | null;
+  created_at: string;
 }
 
 export interface Transaction {
@@ -37,6 +52,7 @@ export interface Transaction {
   transfer_group_id: string | null;
   source_type?: string | null;
   source_id?: string | null;
+  splits?: TransactionSplit[];
   created_at: string;
 }
 
@@ -49,6 +65,9 @@ export interface CategoryExpenseBreakdown {
 
 export interface FinancialSummary {
   total_assets: number;
+  total_receivables: number;
+  total_payables: number;
+  estimated_net_worth: number;
   total_income: number;
   total_expense: number;
   net_cash_flow: number;
@@ -56,4 +75,3 @@ export interface FinancialSummary {
   expense_breakdown: CategoryExpenseBreakdown[];
   income_breakdown?: CategoryExpenseBreakdown[];
 }
-

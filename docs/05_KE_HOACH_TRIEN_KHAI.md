@@ -25,6 +25,7 @@ Mục tiêu là để agent triển khai theo lát cắt nhỏ, chạy được 
 | **M6** | PWA, MoneyInput & VietQR Napas | ✅ Hoàn thành | Responsive PWA, MoneyInput đọc chữ tiếng Việt, sinh mã VietQR Napas |
 | **M7** | Rà soát và phát hành MVP | ✅ Hoàn thành | Pytest pass 33/33, Next.js build pass, Docker Compose dev/prod |
 | **M8** | Chuẩn hóa Kiến trúc S-H-C-T | ✅ Hoàn thành | Tách tầng Services & Custom Hooks, triệt tiêu 100% raw apiRequest trong UI |
+| **M9** | Hồ sơ thanh toán, Sổ nợ 1-1 & Thông báo đẩy | ✅ Hoàn thành | Cờ ví Nhận/Chuyển mặc định, `/u/@username`, Sổ nợ 1-1 thủ công & P2P, `/p/debts/[token]`, tách giao dịch, danh mục tự do, In-app & Web Push |
 
 ### Việc cần làm
 

@@ -21,6 +21,8 @@ import {
 } from "lucide-react";
 import { ParsedVietQR } from "../vietqr-parser";
 import { Wallet, Category } from "@/features/personal-finance/types";
+import { PeerDebt } from "@/features/debts/types";
+import { debtService } from "@/features/debts/debt-service";
 import { MoneyInput } from "@/components/ui/money-input";
 import { qrPaymentService } from "../qr-service";
 import { POPULAR_BANK_APPS, openBankAppByScheme, BankAppScheme } from "../bank-deeplinks";
@@ -30,6 +32,7 @@ interface QRExpenseFormProps {
   parsedResult: ParsedVietQR;
   eligibleWallets: Wallet[];
   categories: Category[];
+  payableDebts?: PeerDebt[];
   selectedWalletId: string;
   onSelectWallet: (id: string) => void;
   onScanAgain: () => void;
@@ -42,6 +45,7 @@ export function QRExpenseForm({
   parsedResult,
   eligibleWallets,
   categories,
+  payableDebts = [],
   selectedWalletId,
   onSelectWallet,
   onScanAgain,
@@ -55,12 +59,25 @@ export function QRExpenseForm({
   const [expenseDescription, setExpenseDescription] = useState<string>(
     parsedResult.memo ? `Chi: ${parsedResult.memo}` : ""
   );
+  const [createDebtToggle, setCreateDebtToggle] = useState(false);
+  const [debtCounterparty, setDebtCounterparty] = useState("");
+  const [debtAmount, setDebtAmount] = useState<number>(0);
+  const [settlingDebtId, setSettlingDebtId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [isPendingSaved, setIsPendingSaved] = useState(false);
   const [showQRPreview, setShowQRPreview] = useState(false);
   const [showAllBankApps, setShowAllBankApps] = useState(false);
   const [selectedBankApp, setSelectedBankApp] = useState<BankAppScheme | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const matchedDebt = parsedResult.accountNumber
+    ? payableDebts.find(
+        (d) =>
+          d.creditor_payout?.account_number &&
+          d.creditor_payout.account_number.replace(/\s+/g, "") ===
+            parsedResult.accountNumber?.replace(/\s+/g, "")
+      ) || null
+    : null;
 
   const expenseCategories = categories.filter((c) => c.kind === "EXPENSE");
   const selectedWallet = eligibleWallets.find((w) => w.id === selectedWalletId);
@@ -131,6 +148,18 @@ export function QRExpenseForm({
         return;
       }
 
+      if (createDebtToggle && debtCounterparty.trim() && (debtAmount || expenseAmount) > 0) {
+        await debtService.create({
+          debt_type: "LENT",
+          amount: debtAmount > 0 ? debtAmount : expenseAmount,
+          counterparty_name: debtCounterparty.trim(),
+          description:
+            expenseDescription.trim() ||
+            `Trả hộ qua QR (${parsedResult?.bankName || "VietQR"})`,
+          sync_wallet: false,
+        });
+      }
+
       // Tự động sao chép Số tài khoản và thông báo sao chép
       if (parsedResult.accountNumber) {
         try {
@@ -193,6 +222,17 @@ export function QRExpenseForm({
       if (res.error) {
         setError(res.error);
       } else {
+        if (createDebtToggle && debtCounterparty.trim() && (debtAmount || expenseAmount) > 0) {
+          await debtService.create({
+            debt_type: "LENT",
+            amount: debtAmount > 0 ? debtAmount : expenseAmount,
+            counterparty_name: debtCounterparty.trim(),
+            description:
+              expenseDescription.trim() ||
+              `Trả hộ qua QR (${parsedResult?.bankName || "VietQR"})`,
+            sync_wallet: false,
+          });
+        }
         setIsPendingSaved(true);
         onSuccess();
       }
@@ -309,7 +349,7 @@ export function QRExpenseForm({
                 </span>
               </div>
               <p className="text-[11px] text-slate-500">
-                1. Bấm nút tải ảnh QR bên dưới $\rightarrow$ 2. Mở app ngân hàng chọn <strong>Quét QR từ thư viện ảnh</strong>.
+                1. Bấm nút tải ảnh QR bên dưới → 2. Mở app ngân hàng chọn <strong>Quét QR từ thư viện ảnh</strong>.
               </p>
               {parsedResult.rawPayload && (
                 <div className="pt-1 flex flex-col items-center">
@@ -592,6 +632,64 @@ export function QRExpenseForm({
         </div>
       </div>
 
+      {/* Smart detection: QR matches an active PAYABLE debt! */}
+      {matchedDebt && (
+        <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-2xl space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-emerald-900">
+              Phát hiện QR trả nợ cho {matchedDebt.other_party_name}!
+            </span>
+            <span className="text-xs font-extrabold text-emerald-700">
+              {formatVND(matchedDebt.remaining_amount)}
+            </span>
+          </div>
+          {matchedDebt.description && (
+            <p className="text-[11px] text-emerald-700">{matchedDebt.description}</p>
+          )}
+          <button
+            type="button"
+            disabled={settlingDebtId === matchedDebt.id || !selectedWalletId}
+            onClick={async () => {
+              setSettlingDebtId(matchedDebt.id);
+              const payAmt =
+                expenseAmount > 0 && expenseAmount <= matchedDebt.remaining_amount
+                  ? expenseAmount
+                  : matchedDebt.remaining_amount;
+              const settleRes = await debtService.settle(matchedDebt.id, {
+                amount: payAmt,
+                wallet_id: selectedWalletId || null,
+                note: "Trả nợ qua quét mã VietQR",
+              });
+              setSettlingDebtId(null);
+              if (settleRes.error) {
+                setError(settleRes.error);
+              } else {
+                if (currentBankApp) {
+                  openBankAppByScheme(currentBankApp, {
+                    bankCode: parsedResult.bankCode,
+                    bankBin: parsedResult.bankBin,
+                    accountNumber: parsedResult.accountNumber,
+                    amount: payAmt,
+                    memo: `Tra no ${matchedDebt.other_party_name}`,
+                  });
+                }
+                setIsPendingSaved(true);
+                onSuccess();
+              }
+            }}
+            className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition cursor-pointer disabled:opacity-50"
+          >
+            {settlingDebtId === matchedDebt.id
+              ? "Đang gạch nợ..."
+              : `Ghi nhận trả nợ ${formatVND(
+                  expenseAmount > 0 && expenseAmount <= matchedDebt.remaining_amount
+                    ? expenseAmount
+                    : matchedDebt.remaining_amount
+                )} & Mở App Ngân hàng`}
+          </button>
+        </div>
+      )}
+
       {/* Form Ghi nhận Chi Tiêu */}
       <form
         onSubmit={(e) => {
@@ -686,6 +784,41 @@ export function QRExpenseForm({
             maxLength={100}
             className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-indigo-500"
           />
+        </div>
+
+        {/* Tùy chọn tạo khoản cho vay / trả hộ 1-1 từ hóa đơn QR */}
+        <div className="p-3 bg-emerald-50/50 border border-emerald-200/80 rounded-xl space-y-2">
+          <label className="flex items-center gap-2 text-xs font-semibold text-emerald-900 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={createDebtToggle}
+              onChange={(e) => {
+                setCreateDebtToggle(e.target.checked);
+                if (e.target.checked && debtAmount === 0 && expenseAmount > 0) {
+                  setDebtAmount(expenseAmount);
+                }
+              }}
+              className="h-4 w-4 rounded text-emerald-600 focus:ring-emerald-500"
+            />
+            <span>Trả hộ / Chia tiền tạo bản ghi Sổ nợ 1-1?</span>
+          </label>
+
+          {createDebtToggle && (
+            <div className="space-y-2 pt-1">
+              <input
+                type="text"
+                value={debtCounterparty}
+                onChange={(e) => setDebtCounterparty(e.target.value)}
+                placeholder="Tên người bạn trả hộ (VD: Nam, Minh...)"
+                className="w-full px-3 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+              <MoneyInput
+                value={debtAmount}
+                onChange={setDebtAmount}
+                placeholder="Số tiền người kia nợ bạn"
+              />
+            </div>
+          )}
         </div>
 
         {/* Nút hành động */}

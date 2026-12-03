@@ -24,8 +24,15 @@ export function PersonalBreakdownReports({
     let sumInc = 0;
 
     transactions.forEach((tx) => {
-      // Nhóm các loại chi tiêu
-      if (
+      // Nhóm các loại chi tiêu (tôn trọng các phần tách hóa đơn / loại trừ phần mua hộ tạo nợ 1-1)
+      if (tx.transaction_type === "EXPENSE" && tx.splits && tx.splits.length > 0) {
+        tx.splits.forEach((sp) => {
+          if (sp.peer_debt_id) return;
+          const catName = sp.category_name || "Chi tiêu khác";
+          expMap[catName] = (expMap[catName] || 0) + sp.amount;
+          sumExp += sp.amount;
+        });
+      } else if (
         tx.transaction_type === "EXPENSE" ||
         tx.transaction_type === "GROUP_SETTLEMENT_PAID" ||
         tx.transaction_type === "FUND_CONTRIBUTION"

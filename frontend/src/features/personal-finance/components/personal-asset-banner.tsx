@@ -105,6 +105,33 @@ export function PersonalAssetBanner({
               <TrendingDown className="h-3.5 w-3.5" /> Chi: {showTotal ? `-${summary ? formatVND(summary.total_expense) : "0 đ"}` : "••••••"}
             </span>
           </div>
+
+          {/* Thước đo Tài sản ròng ước tính (Available + Receivables - Payables) */}
+          {summary && ((summary.total_receivables || 0) > 0 || (summary.total_payables || 0) > 0) && (
+            <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex items-center gap-2 sm:gap-3 flex-wrap text-[11px]">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200/70">
+                <span>Cần đòi (+):</span>
+                <span>{showTotal ? formatVND(summary.total_receivables || 0) : "••••"}</span>
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-50 text-rose-700 font-semibold border border-rose-200/70">
+                <span>Cần trả (-):</span>
+                <span>{showTotal ? formatVND(summary.total_payables || 0) : "••••"}</span>
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-800 font-bold border border-indigo-200/70">
+                <span>Tài sản ròng ước tính:</span>
+                <span>
+                  {showTotal
+                    ? formatVND(
+                        summary.estimated_net_worth ??
+                          summary.total_assets +
+                            (summary.total_receivables || 0) -
+                            (summary.total_payables || 0)
+                      )
+                    : "••••••"}
+                </span>
+              </span>
+            </div>
+          )}
         </div>
       </div>
 

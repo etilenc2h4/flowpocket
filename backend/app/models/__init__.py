@@ -13,6 +13,9 @@ from app.models.receiving_account import ReceivingAccount
 from app.models.incoming_payment_request import IncomingPaymentRequest
 from app.models.payment_reconciliation import PaymentReconciliation
 from app.models.outgoing_payment_request import OutgoingPaymentRequest
+from app.models.peer_debt import PeerDebt, PeerDebtSettlement
+from app.models.transaction_split import WalletTransactionSplit
+from app.models.notification import Notification
 
 __all__ = [
     "User",
@@ -32,4 +35,8 @@ __all__ = [
     "IncomingPaymentRequest",
     "PaymentReconciliation",
     "OutgoingPaymentRequest",
+    "PeerDebt",
+    "PeerDebtSettlement",
+    "WalletTransactionSplit",
+    "Notification",
 ]

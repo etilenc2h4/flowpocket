@@ -10,6 +10,8 @@ from app.schemas.auth import (
     AuthResponse,
     MessageResponse,
 )
+from app.schemas.profile import ProfileUpdate
+from app.services.profile_service import update_user_profile
 from app.services.auth_service import (
     register_user,
     authenticate_user,
@@ -111,6 +113,26 @@ def get_me(
 ):
     """Lấy thông tin người dùng hiện tại từ session đã xác thực"""
     return UserResponse.model_validate(current_user)
+
+
+@router.patch(
+    "/profile",
+    response_model=UserResponse,
+    dependencies=[Depends(verify_csrf)],
+)
+@router.put(
+    "/profile",
+    response_model=UserResponse,
+    dependencies=[Depends(verify_csrf)],
+)
+def update_profile(
+    data: ProfileUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Cập nhật tên hiển thị, @username duy nhất và giới thiệu (bio) cho hồ sơ cá nhân"""
+    updated = update_user_profile(db, current_user, data)
+    return UserResponse.model_validate(updated)
 
 
 @router.post(

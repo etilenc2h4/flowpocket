@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Wallet } from "./types";
+import { Wallet, Transaction } from "./types";
 import { WalletModal } from "./wallet-modal";
 import { TransactionModal } from "./transaction-modal";
 import { TransferModal } from "./transfer-modal";
@@ -10,6 +10,7 @@ import {
   BarChart3,
   RefreshCw,
   Filter,
+  Tag,
 } from "lucide-react";
 import { QRPaymentModal } from "@/features/qr-payments/qr-payment-modal";
 import { QRScannerModal } from "@/features/qr-payments/qr-scanner-modal";
@@ -21,6 +22,8 @@ import { PersonalAssetBanner } from "./components/personal-asset-banner";
 import { PersonalWalletList } from "./components/personal-wallet-list";
 import { PersonalTransactionList } from "./components/personal-transaction-list";
 import { PersonalBreakdownReports } from "./components/personal-breakdown-reports";
+import { CategoryManagerModal } from "./components/category-manager-modal";
+import { SplitTransactionModal } from "./components/split-transaction-modal";
 
 import { usePersonalFinance } from "./hooks/use-personal-finance";
 
@@ -70,6 +73,8 @@ export function PersonalDashboard() {
   const [transferModalOpen, setTransferModalOpen] = useState(false);
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [qrScannerOpen, setQrScannerOpen] = useState(false);
+  const [categoryManagerOpen, setCategoryManagerOpen] = useState(false);
+  const [txToEditOrSplit, setTxToEditOrSplit] = useState<Transaction | null>(null);
 
   // Trạng thái ẩn/hiển thị số dư (bảo mật riêng tư)
   const [isAllHidden, setIsAllHidden] = useState(false);
@@ -169,8 +174,18 @@ export function PersonalDashboard() {
           </button>
         </div>
 
-        {/* Action buttons: Filter & Refresh */}
+        {/* Action buttons: Category, Filter & Refresh */}
         <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setCategoryManagerOpen(true)}
+            title="Quản lý danh mục tự do"
+            className="flex items-center gap-1 py-1.5 px-2.5 text-xs font-semibold rounded-xl border bg-white border-slate-200 text-slate-700 hover:bg-slate-50 transition-all cursor-pointer"
+          >
+            <Tag className="h-3.5 w-3.5 text-sky-600" />
+            <span className="hidden sm:inline">Danh mục</span>
+          </button>
+
           <button
             onClick={() => setShowFilters(!showFilters)}
             className={`flex items-center gap-1 py-1.5 px-2.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${
@@ -272,6 +287,7 @@ export function PersonalDashboard() {
             filteredTotalIncome={filteredTotalIncome}
             hasActiveFilters={hasActiveFilters}
             onResetFilters={resetFilters}
+            onEditOrSplitTransaction={(tx) => setTxToEditOrSplit(tx)}
             formatVND={formatVND}
             formatAuditDateTime={formatAuditDateTime}
             formatFullAuditTimestamp={formatFullAuditTimestamp}
@@ -336,6 +352,21 @@ export function PersonalDashboard() {
         wallets={summary?.wallets || []}
         categories={categories}
         onExpenseRecorded={fetchData}
+      />
+
+      <CategoryManagerModal
+        isOpen={categoryManagerOpen}
+        categories={categories}
+        onClose={() => setCategoryManagerOpen(false)}
+        onUpdated={fetchData}
+      />
+
+      <SplitTransactionModal
+        transaction={txToEditOrSplit}
+        categories={categories}
+        onClose={() => setTxToEditOrSplit(null)}
+        onSuccess={fetchData}
+        formatVND={formatVND}
       />
     </div>
   );

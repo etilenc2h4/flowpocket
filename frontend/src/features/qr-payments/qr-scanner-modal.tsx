@@ -3,6 +3,8 @@
 import React, { useState, useEffect } from "react";
 import { ParsedVietQR } from "./vietqr-parser";
 import { Wallet, Category } from "@/features/personal-finance/types";
+import { PeerDebt } from "@/features/debts/types";
+import { debtService } from "@/features/debts/debt-service";
 import { Scan, X } from "lucide-react";
 import { QRCameraViewport } from "./components/qr-camera-viewport";
 import { QRExpenseForm } from "./components/qr-expense-form";
@@ -25,15 +27,35 @@ export function QRScannerModal({
   const [scanMode, setScanMode] = useState<"camera" | "upload">("camera");
   const [parsedResult, setParsedResult] = useState<ParsedVietQR | null>(null);
   const [selectedWalletId, setSelectedWalletId] = useState<string>("");
+  const [payableDebts, setPayableDebts] = useState<PeerDebt[]>([]);
 
   // Only allow BANK and E_WALLET for QR payments (CASH cannot scan QR to transfer)
   const eligibleWallets = wallets.filter(
     (w) => w.wallet_type === "BANK" || w.wallet_type === "E_WALLET"
   );
 
-  // Initialize wallet selection from eligible wallets
+  // Load user's active payable debts to auto-match creditor QR codes
   useEffect(() => {
-    if (eligibleWallets.length > 0 && (!selectedWalletId || !eligibleWallets.some((w) => w.id === selectedWalletId))) {
+    if (isOpen) {
+      debtService.list({ perspective: "PAYABLE", status: "OPEN" }).then((res) => {
+        if (res.data) {
+          setPayableDebts(res.data.items);
+        }
+      });
+    }
+  }, [isOpen]);
+
+  // Prioritize default spending wallet -> matching bank wallet -> first eligible wallet
+  useEffect(() => {
+    if (
+      eligibleWallets.length > 0 &&
+      (!selectedWalletId || !eligibleWallets.some((w) => w.id === selectedWalletId))
+    ) {
+      const defaultSpending = eligibleWallets.find((w) => w.is_default_spending);
+      if (defaultSpending) {
+        setSelectedWalletId(defaultSpending.id);
+        return;
+      }
       if (parsedResult?.bankCode) {
         const matchingWallet = eligibleWallets.find(
           (w) => w.bank_code?.toUpperCase() === parsedResult.bankCode?.toUpperCase()
@@ -79,10 +101,10 @@ export function QRScannerModal({
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900 leading-tight">
-                Quét mã QR chuyển tiền & Chi tiêu
+                Quét mã QR chuyển tiền & Trả nợ
               </h2>
               <p className="text-[11px] text-slate-400">
-                Tự động nhận diện Napas VietQR • Ghi nhận chi tiêu vào ví
+                Ưu tiên ví Chuyển tiền mặc định • Hỗ trợ gạch nợ 1-1 & chia hóa đơn
               </p>
             </div>
           </div>
@@ -110,6 +132,7 @@ export function QRScannerModal({
               parsedResult={parsedResult}
               eligibleWallets={eligibleWallets}
               categories={categories}
+              payableDebts={payableDebts}
               selectedWalletId={selectedWalletId}
               onSelectWallet={setSelectedWalletId}
               onScanAgain={handleScanAgain}
