@@ -23,6 +23,7 @@ from app.services.peer_debts import (
     get_debt_detail,
     update_debt,
     cancel_debt,
+    delete_debt_permanently,
     approve_debt,
     reject_debt,
     settle_debt,
@@ -111,6 +112,19 @@ def cancel_peer_debt(
 ):
     """Hủy khoản nợ chưa phát sinh thanh toán"""
     return cancel_debt(db, current_user.id, debt_id)
+
+
+@router.delete(
+    "/debts/{debt_id}",
+    dependencies=[Depends(verify_csrf)],
+)
+def delete_peer_debt(
+    debt_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Xóa hẳn khoản nợ thủ công (hoặc nợ P2P đã hủy) khỏi sổ"""
+    return delete_debt_permanently(db, current_user.id, debt_id)
 
 
 @router.post(

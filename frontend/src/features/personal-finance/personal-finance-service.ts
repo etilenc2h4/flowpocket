@@ -78,6 +78,45 @@ export interface TransferPayload {
   transaction_date: string;
 }
 
+export type CleanupTransactionScope =
+  | "THIS_MONTH"
+  | "LAST_MONTH"
+  | "CUSTOM_RANGE"
+  | "ALL_TIME";
+
+export interface DataCleanupOptions {
+  clear_transactions: boolean;
+  transaction_scope: CleanupTransactionScope;
+  from_date?: string | null;
+  to_date?: string | null;
+  timezone_offset_minutes?: number;
+  wallet_ids?: string[] | null;
+  include_group_synced_transactions?: boolean;
+  reset_wallet_balances: boolean;
+  delete_wallets: boolean;
+  clear_qr_history: boolean;
+  clear_manual_debts: boolean;
+  clear_custom_categories: boolean;
+  clear_notifications: boolean;
+}
+
+export interface DataCleanupPreviewResponse {
+  transactions_affected: number;
+  wallets_balance_reset: number;
+  wallets_deleted: number;
+  qr_records_affected: number;
+  manual_debts_affected: number;
+  custom_categories_affected: number;
+  notifications_affected: number;
+  total_items_affected: number;
+  scope_label: string;
+}
+
+export interface DataCleanupExecuteResponse extends DataCleanupPreviewResponse {
+  message: string;
+  auto_provisioned_wallet: boolean;
+}
+
 export const personalFinanceService = {
   // Wallets
   getWallets: async (includeArchived: boolean = false) => {
@@ -95,6 +134,23 @@ export const personalFinanceService = {
     return apiRequest<Wallet>(`/api/v1/wallets/${id}`, {
       method: "PATCH",
       body: JSON.stringify(data),
+    });
+  },
+
+  reconcileWalletBalance: async (id: string, target_balance: number, note?: string) => {
+    return apiRequest<Wallet>(`/api/v1/wallets/${id}/reconcile-balance`, {
+      method: "POST",
+      body: JSON.stringify({ target_balance, note }),
+    });
+  },
+
+  deleteWallet: async (id: string) => {
+    return apiRequest<{
+      message: string;
+      deleted_wallet_id: string;
+      auto_provisioned_wallet_id: string | null;
+    }>(`/api/v1/wallets/${id}`, {
+      method: "DELETE",
     });
   },
 
@@ -145,6 +201,42 @@ export const personalFinanceService = {
     return apiRequest<Transaction>(`/api/v1/transactions/${id}`, {
       method: "PATCH",
       body: JSON.stringify(data),
+    });
+  },
+
+  deleteTransaction: async (id: string) => {
+    return apiRequest<{
+      message: string;
+      deleted_count: number;
+      deleted_ids: string[];
+    }>(`/api/v1/transactions/${id}`, {
+      method: "DELETE",
+    });
+  },
+
+  bulkDeleteTransactions: async (transaction_ids: string[]) => {
+    return apiRequest<{
+      message: string;
+      deleted_count: number;
+      deleted_ids: string[];
+    }>("/api/v1/transactions/bulk-delete", {
+      method: "POST",
+      body: JSON.stringify({ transaction_ids }),
+    });
+  },
+
+  // Data Cleanup & Reset Center
+  previewDataCleanup: async (options: DataCleanupOptions) => {
+    return apiRequest<DataCleanupPreviewResponse>("/api/v1/data-management/preview", {
+      method: "POST",
+      body: JSON.stringify(options),
+    });
+  },
+
+  executeDataCleanup: async (options: DataCleanupOptions & { confirm: boolean }) => {
+    return apiRequest<DataCleanupExecuteResponse>("/api/v1/data-management/cleanup", {
+      method: "POST",
+      body: JSON.stringify(options),
     });
   },
 

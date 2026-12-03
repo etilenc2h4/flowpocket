@@ -19,6 +19,16 @@ class TransactionUpdate(BaseModel):
     transaction_date: datetime | None = None
 
 
+class TransactionBulkDeleteRequest(BaseModel):
+    transaction_ids: list[uuid.UUID] = Field(min_length=1, max_length=200)
+
+
+class TransactionDeleteResponse(BaseModel):
+    message: str
+    deleted_count: int
+    deleted_ids: list[uuid.UUID] = []
+
+
 class TransactionSplitItemCreate(BaseModel):
     amount: int = Field(gt=0, description="Số tiền của phần tách (VND)")
     category_id: uuid.UUID | None = None

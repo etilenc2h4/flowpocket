@@ -12,6 +12,7 @@ import {
   Check,
   Clock,
   Ban,
+  Trash2,
 } from "lucide-react";
 import { PeerDebt } from "../types";
 import { Wallet } from "@/features/personal-finance/types";
@@ -75,6 +76,16 @@ export function DebtCard({
     setBusyAction(null);
     onUpdated();
   };
+
+  const handleDeletePermanent = async () => {
+    if (!confirm(`Xóa hẳn khoản nợ với "${debt.other_party_name}" khỏi sổ?`)) return;
+    setBusyAction("delete");
+    await debtService.delete(debt.id);
+    setBusyAction(null);
+    onUpdated();
+  };
+
+  const canDeletePermanent = !debt.is_p2p || debt.status === "CANCELLED";
 
   const handleConfirmSettlement = async (settlementId: string) => {
     setBusyAction(`confirm-${settlementId}`);
@@ -363,6 +374,34 @@ export function DebtCard({
               <span className="hidden sm:inline">Hủy</span>
             </button>
           )}
+
+          {canDeletePermanent && (
+            <button
+              type="button"
+              disabled={busyAction !== null}
+              onClick={handleDeletePermanent}
+              className={`${debt.paid_amount === 0 ? "" : "ml-auto "}px-2.5 py-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition`}
+              title="Xóa hẳn khoản nợ khỏi sổ"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Xóa</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Allow deleting settled/cancelled manual debt cards */}
+      {(debt.status === "SETTLED" || debt.status === "CANCELLED") && canDeletePermanent && (
+        <div className="flex justify-end pt-2 border-t border-slate-100">
+          <button
+            type="button"
+            disabled={busyAction !== null}
+            onClick={handleDeletePermanent}
+            className="px-2.5 py-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            <span>Xóa khỏi sổ</span>
+          </button>
         </div>
       )}
     </div>

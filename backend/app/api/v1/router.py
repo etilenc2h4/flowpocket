@@ -9,6 +9,7 @@ from app.api.v1.qr_payments import router as qr_payments_router
 from app.api.v1.profiles import router as profiles_router
 from app.api.v1.debts import router as debts_router
 from app.api.v1.notifications import router as notifications_router
+from app.api.v1.data_management import router as data_management_router
 
 api_v1_router = APIRouter(prefix="/api/v1")
 
@@ -23,3 +24,4 @@ api_v1_router.include_router(qr_payments_router)
 api_v1_router.include_router(profiles_router)
 api_v1_router.include_router(debts_router)
 api_v1_router.include_router(notifications_router)
+api_v1_router.include_router(data_management_router)
