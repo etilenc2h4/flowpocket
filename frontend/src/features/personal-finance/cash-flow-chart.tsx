@@ -73,6 +73,15 @@ export function CashFlowChart({ transactions }: CashFlowChartProps) {
           type === "GROUP_SETTLEMENT_PAID" ||
           type === "FUND_CONTRIBUTION";
 
+        const getNetExpenseAmount = (tx: Transaction) => {
+          if (tx.transaction_type === "EXPENSE" && tx.splits && tx.splits.length > 0) {
+            return tx.splits
+              .filter((sp) => !sp.peer_debt_id)
+              .reduce((sum, sp) => sum + sp.amount, 0);
+          }
+          return tx.amount;
+        };
+
         transactions.forEach((tx) => {
           if (tx.transaction_type.startsWith("TRANSFER")) return;
           const txDate = new Date(tx.transaction_date);
@@ -80,7 +89,7 @@ export function CashFlowChart({ transactions }: CashFlowChartProps) {
           const match = points.find((p) => p.key === key);
           if (match) {
             if (isCashInflow(tx.transaction_type)) match.income += tx.amount;
-            if (isCashOutflow(tx.transaction_type)) match.expense += tx.amount;
+            if (isCashOutflow(tx.transaction_type)) match.expense += getNetExpenseAmount(tx);
           }
         });
       } else {
@@ -118,6 +127,15 @@ export function CashFlowChart({ transactions }: CashFlowChartProps) {
           type === "GROUP_SETTLEMENT_PAID" ||
           type === "FUND_CONTRIBUTION";
 
+        const getNetExpenseAmount = (tx: Transaction) => {
+          if (tx.transaction_type === "EXPENSE" && tx.splits && tx.splits.length > 0) {
+            return tx.splits
+              .filter((sp) => !sp.peer_debt_id)
+              .reduce((sum, sp) => sum + sp.amount, 0);
+          }
+          return tx.amount;
+        };
+
         transactions.forEach((tx) => {
           if (tx.transaction_type.startsWith("TRANSFER")) return;
           const txDate = new Date(tx.transaction_date);
@@ -129,7 +147,7 @@ export function CashFlowChart({ transactions }: CashFlowChartProps) {
           const match = points.find((p) => p.key === key);
           if (match) {
             if (isCashInflow(tx.transaction_type)) match.income += tx.amount;
-            if (isCashOutflow(tx.transaction_type)) match.expense += tx.amount;
+            if (isCashOutflow(tx.transaction_type)) match.expense += getNetExpenseAmount(tx);
           }
         });
       }

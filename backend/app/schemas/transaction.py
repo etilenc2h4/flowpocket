@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, date
 from pydantic import BaseModel, Field, ConfigDict
 from app.schemas.wallet import WalletWithBalanceResponse
 
@@ -11,6 +11,43 @@ class TransactionCreate(BaseModel):
     category_id: uuid.UUID | None = None
     description: str | None = Field(default=None, max_length=255)
     transaction_date: datetime | None = None
+
+
+class TransactionUpdate(BaseModel):
+    category_id: uuid.UUID | None = None
+    description: str | None = Field(default=None, max_length=255)
+    transaction_date: datetime | None = None
+
+
+class TransactionSplitItemCreate(BaseModel):
+    amount: int = Field(gt=0, description="Số tiền của phần tách (VND)")
+    category_id: uuid.UUID | None = None
+    note: str | None = Field(default=None, max_length=255)
+    create_peer_debt: bool = Field(
+        default=False,
+        description="Nếu bật, phần tiền này sẽ tự động tạo khoản cho vay / mua hộ trong Sổ nợ 1-1",
+    )
+    counterparty_name: str | None = Field(default=None, max_length=100)
+    counterparty_user_id: uuid.UUID | None = None
+    due_date: date | None = None
+
+
+class TransactionSplitRequest(BaseModel):
+    splits: list[TransactionSplitItemCreate] = Field(min_length=1)
+
+
+class TransactionSplitResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    parent_transaction_id: uuid.UUID
+    category_id: uuid.UUID | None = None
+    category_name: str | None = None
+    amount: int
+    note: str | None = None
+    peer_debt_id: uuid.UUID | None = None
+    counterparty_name: str | None = None
+    created_at: datetime
 
 
 class TransferCreate(BaseModel):
@@ -36,6 +73,7 @@ class TransactionResponse(BaseModel):
     transfer_group_id: uuid.UUID | None
     source_type: str | None = None
     source_id: uuid.UUID | None = None
+    splits: list[TransactionSplitResponse] = []
     created_at: datetime
 
 
@@ -48,6 +86,9 @@ class CategoryExpenseBreakdown(BaseModel):
 
 class FinancialSummary(BaseModel):
     total_assets: int
+    total_receivables: int = 0
+    total_payables: int = 0
+    estimated_net_worth: int = 0
     total_income: int
     total_expense: int
     net_cash_flow: int

@@ -9,6 +9,17 @@ class CategoryCreate(BaseModel):
     icon_key: str | None = None
 
 
+class CategoryUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    icon_key: str | None = None
+
+
+class CategoryDeleteResponse(BaseModel):
+    message: str
+    reassigned_transactions: int
+    fallback_category_name: str
+
+
 class CategoryResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

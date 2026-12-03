@@ -20,6 +20,9 @@ class UserResponse(BaseModel):
     id: uuid.UUID
     email: str
     display_name: str
+    username: str | None = None
+    bio: str | None = None
+    has_push_subscription: bool = False
     status: str
     created_at: datetime
 

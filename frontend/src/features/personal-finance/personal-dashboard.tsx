@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Wallet } from "./types";
+import { Wallet, Transaction } from "./types";
 import { WalletModal } from "./wallet-modal";
 import { TransactionModal } from "./transaction-modal";
 import { TransferModal } from "./transfer-modal";
@@ -10,6 +10,7 @@ import {
   BarChart3,
   RefreshCw,
   Filter,
+  Tag,
 } from "lucide-react";
 import { QRPaymentModal } from "@/features/qr-payments/qr-payment-modal";
 import { QRScannerModal } from "@/features/qr-payments/qr-scanner-modal";
@@ -21,6 +22,8 @@ import { PersonalAssetBanner } from "./components/personal-asset-banner";
 import { PersonalWalletList } from "./components/personal-wallet-list";
 import { PersonalTransactionList } from "./components/personal-transaction-list";
 import { PersonalBreakdownReports } from "./components/personal-breakdown-reports";
+import { CategoryManagerModal } from "./components/category-manager-modal";
+import { SplitTransactionModal } from "./components/split-transaction-modal";
 
 import { usePersonalFinance } from "./hooks/use-personal-finance";
 
@@ -70,6 +73,72 @@ export function PersonalDashboard() {
   const [transferModalOpen, setTransferModalOpen] = useState(false);
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [qrScannerOpen, setQrScannerOpen] = useState(false);
+  const [categoryManagerOpen, setCategoryManagerOpen] = useState(false);
+  const [txToEditOrSplit, setTxToEditOrSplit] = useState<Transaction | null>(null);
+
+  // Trạng thái ẩn/hiển thị số dư (bảo mật riêng tư)
+  const [isAllHidden, setIsAllHidden] = useState(false);
+  const [isTotalRevealed, setIsTotalRevealed] = useState(false);
+  const [revealedWalletIds, setRevealedWalletIds] = useState<Record<string, boolean>>({});
+
+  // Đọc thiết lập ban đầu từ localStorage nếu có
+  React.useEffect(() => {
+    try {
+      const saved = localStorage.getItem("flowpocket_hide_balances");
+      if (saved !== null) {
+        setIsAllHidden(saved === "true");
+      }
+    } catch {
+      // Bỏ qua lỗi truy cập localStorage nếu môi trường bị hạn chế
+    }
+  }, []);
+
+  // Bật/tắt chế độ ẩn toàn bộ (Quick toggle all)
+  const handleToggleAllHidden = () => {
+    setIsAllHidden((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("flowpocket_hide_balances", String(next));
+      } catch {
+        // Bỏ qua
+      }
+      // Khi bấm nút tổng thì reset trạng thái con mắt riêng lẻ
+      setIsTotalRevealed(false);
+      setRevealedWalletIds({});
+      return next;
+    });
+  };
+
+  // Bật/tắt xem riêng tổng số dư
+  const handleToggleTotalRevealed = () => {
+    if (!isAllHidden) {
+      // Nếu đang không ẩn toàn bộ mà người dùng bấm con mắt ở tổng, chuyển sang ẩn toàn bộ
+      setIsAllHidden(true);
+      setIsTotalRevealed(false);
+      try {
+        localStorage.setItem("flowpocket_hide_balances", "true");
+      } catch {}
+    } else {
+      setIsTotalRevealed((prev) => !prev);
+    }
+  };
+
+  // Bật/tắt xem riêng từng ví
+  const handleToggleWalletRevealed = (walletId: string) => {
+    if (!isAllHidden) {
+      // Nếu đang không ẩn toàn bộ mà bấm con mắt ở ví, đưa vào chế độ ẩn toàn bộ ngoại trừ ví này
+      setIsAllHidden(true);
+      setRevealedWalletIds({ [walletId]: false });
+      try {
+        localStorage.setItem("flowpocket_hide_balances", "true");
+      } catch {}
+    } else {
+      setRevealedWalletIds((prev) => ({
+        ...prev,
+        [walletId]: !prev[walletId],
+      }));
+    }
+  };
 
   const formatVND = (amount: number) => {
     return amount.toLocaleString("vi-VN") + " đ";
@@ -105,8 +174,18 @@ export function PersonalDashboard() {
           </button>
         </div>
 
-        {/* Action buttons: Filter & Refresh */}
+        {/* Action buttons: Category, Filter & Refresh */}
         <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setCategoryManagerOpen(true)}
+            title="Quản lý danh mục tự do"
+            className="flex items-center gap-1 py-1.5 px-2.5 text-xs font-semibold rounded-xl border bg-white border-slate-200 text-slate-700 hover:bg-slate-50 transition-all cursor-pointer"
+          >
+            <Tag className="h-3.5 w-3.5 text-sky-600" />
+            <span className="hidden sm:inline">Danh mục</span>
+          </button>
+
           <button
             onClick={() => setShowFilters(!showFilters)}
             className={`flex items-center gap-1 py-1.5 px-2.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${
@@ -171,6 +250,10 @@ export function PersonalDashboard() {
             onOpenQrModal={() => setQrModalOpen(true)}
             onOpenTransferModal={() => setTransferModalOpen(true)}
             formatVND={formatVND}
+            isAllHidden={isAllHidden}
+            onToggleAllHidden={handleToggleAllHidden}
+            isTotalRevealed={isTotalRevealed}
+            onToggleTotalRevealed={handleToggleTotalRevealed}
           />
 
           <PendingExpensesCard
@@ -192,6 +275,10 @@ export function PersonalDashboard() {
               setWalletModalOpen(true);
             }}
             formatVND={formatVND}
+            isAllHidden={isAllHidden}
+            onToggleAllHidden={handleToggleAllHidden}
+            revealedWalletIds={revealedWalletIds}
+            onToggleWalletRevealed={handleToggleWalletRevealed}
           />
 
           <PersonalTransactionList
@@ -200,6 +287,7 @@ export function PersonalDashboard() {
             filteredTotalIncome={filteredTotalIncome}
             hasActiveFilters={hasActiveFilters}
             onResetFilters={resetFilters}
+            onEditOrSplitTransaction={(tx) => setTxToEditOrSplit(tx)}
             formatVND={formatVND}
             formatAuditDateTime={formatAuditDateTime}
             formatFullAuditTimestamp={formatFullAuditTimestamp}
@@ -264,6 +352,21 @@ export function PersonalDashboard() {
         wallets={summary?.wallets || []}
         categories={categories}
         onExpenseRecorded={fetchData}
+      />
+
+      <CategoryManagerModal
+        isOpen={categoryManagerOpen}
+        categories={categories}
+        onClose={() => setCategoryManagerOpen(false)}
+        onUpdated={fetchData}
+      />
+
+      <SplitTransactionModal
+        transaction={txToEditOrSplit}
+        categories={categories}
+        onClose={() => setTxToEditOrSplit(null)}
+        onSuccess={fetchData}
+        formatVND={formatVND}
       />
     </div>
   );

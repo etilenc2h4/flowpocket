@@ -1,6 +1,6 @@
 import uuid
 from sqlalchemy.orm import Session
-from sqlalchemy import select, func, case
+from sqlalchemy import select, func, case, update
 from fastapi import HTTPException, status
 
 from app.models.wallet import Wallet
@@ -13,8 +13,25 @@ def calculate_wallet_balance(db: Session, wallet: Wallet) -> int:
     Calculate current balance strictly from opening balance and ledger records:
     Balance = opening_balance + sum(INFLOW) - sum(OUTFLOW)
     """
-    inflow_types = ("INCOME", "TRANSFER_IN", "GROUP_SETTLEMENT_RECEIVED", "FUND_WITHDRAWAL", "ADJUSTMENT_IN")
-    outflow_types = ("EXPENSE", "TRANSFER_OUT", "GROUP_EXPENSE_PAYMENT", "FUND_CONTRIBUTION", "GROUP_SETTLEMENT_PAID", "ADJUSTMENT_OUT")
+    inflow_types = (
+        "INCOME",
+        "TRANSFER_IN",
+        "GROUP_SETTLEMENT_RECEIVED",
+        "FUND_WITHDRAWAL",
+        "DEBT_BORROWED",
+        "DEBT_REPAYMENT_RECEIVED",
+        "ADJUSTMENT_IN",
+    )
+    outflow_types = (
+        "EXPENSE",
+        "TRANSFER_OUT",
+        "GROUP_EXPENSE_PAYMENT",
+        "FUND_CONTRIBUTION",
+        "GROUP_SETTLEMENT_PAID",
+        "DEBT_LENT",
+        "DEBT_REPAYMENT_PAID",
+        "ADJUSTMENT_OUT",
+    )
 
     ledger_diff = db.execute(
         select(
@@ -34,17 +51,40 @@ def calculate_wallet_balance(db: Session, wallet: Wallet) -> int:
     return wallet.opening_balance + ledger_diff
 
 
+def _clear_default_flag(
+    db: Session,
+    user_id: uuid.UUID,
+    flag_column,
+    exclude_wallet_id: uuid.UUID | None = None,
+) -> None:
+    stmt = update(Wallet).where(
+        Wallet.owner_user_id == user_id,
+        flag_column.is_(True),
+    )
+    if exclude_wallet_id:
+        stmt = stmt.where(Wallet.id != exclude_wallet_id)
+    db.execute(stmt.values({flag_column.key: False}))
+
+
 def create_wallet(db: Session, user_id: uuid.UUID, data: WalletCreate) -> Wallet:
+    if data.is_default_payout:
+        _clear_default_flag(db, user_id, Wallet.is_default_payout)
+    if data.is_default_spending:
+        _clear_default_flag(db, user_id, Wallet.is_default_spending)
+
     wallet = Wallet(
         owner_user_id=user_id,
         name=data.name.strip(),
         wallet_type=data.wallet_type.upper(),
         currency=data.currency.upper(),
         opening_balance=data.opening_balance,
-        bank_code=data.bank_code.strip() if data.bank_code else None,
+        bank_code=data.bank_code.strip().upper() if data.bank_code else None,
         bank_name=data.bank_name.strip() if data.bank_name else None,
         account_number=data.account_number.strip() if data.account_number else None,
         account_holder_name=data.account_holder_name.strip().upper() if data.account_holder_name else None,
+        is_default_payout=data.is_default_payout,
+        is_default_spending=data.is_default_spending,
+        is_public_visible=data.is_public_visible,
     )
     db.add(wallet)
     db.commit()
@@ -66,6 +106,32 @@ def get_wallet_by_id(db: Session, user_id: uuid.UUID, wallet_id: uuid.UUID) -> W
             detail="Ví không tồn tại hoặc bạn không có quyền truy cập",
         )
     return wallet
+
+
+def get_user_default_payout_wallet(db: Session, user_id: uuid.UUID) -> Wallet | None:
+    """
+    Trả về ví ngân hàng nhận tiền ưu tiên của người dùng:
+    1. Ví active có is_default_payout=True và đủ bank_code + account_number
+    2. Fallback sang ví ngân hàng active đầu tiên có bank_code + account_number
+    """
+    wallets = list(
+        db.execute(
+            select(Wallet)
+            .where(
+                Wallet.owner_user_id == user_id,
+                Wallet.is_archived.is_(False),
+                Wallet.bank_code.is_not(None),
+                Wallet.account_number.is_not(None),
+            )
+            .order_by(Wallet.is_default_payout.desc(), Wallet.created_at.asc())
+        )
+        .scalars()
+        .all()
+    )
+    for w in wallets:
+        if (w.bank_code or "").strip() and (w.account_number or "").strip():
+            return w
+    return None
 
 
 def get_user_wallets_with_balance(
@@ -107,6 +173,9 @@ def get_user_wallets_with_balance(
                 bank_name=w.bank_name,
                 account_number=w.account_number,
                 account_holder_name=w.account_holder_name,
+                is_default_payout=w.is_default_payout,
+                is_default_spending=w.is_default_spending,
+                is_public_visible=w.is_public_visible,
                 is_archived=w.is_archived,
                 created_at=w.created_at,
                 current_balance=current_bal,
@@ -124,17 +193,31 @@ def update_wallet(
     if data.wallet_type is not None:
         wallet.wallet_type = data.wallet_type.upper()
     if data.bank_code is not None:
-        wallet.bank_code = data.bank_code.strip() if data.bank_code else None
+        wallet.bank_code = data.bank_code.strip().upper() if data.bank_code else None
     if data.bank_name is not None:
         wallet.bank_name = data.bank_name.strip() if data.bank_name else None
     if data.account_number is not None:
         wallet.account_number = data.account_number.strip() if data.account_number else None
     if data.account_holder_name is not None:
-        wallet.account_holder_name = data.account_holder_name.strip().upper() if data.account_holder_name else None
+        wallet.account_holder_name = (
+            data.account_holder_name.strip().upper() if data.account_holder_name else None
+        )
+    if data.is_default_payout is not None:
+        if data.is_default_payout:
+            _clear_default_flag(db, user_id, Wallet.is_default_payout, exclude_wallet_id=wallet.id)
+        wallet.is_default_payout = data.is_default_payout
+    if data.is_default_spending is not None:
+        if data.is_default_spending:
+            _clear_default_flag(db, user_id, Wallet.is_default_spending, exclude_wallet_id=wallet.id)
+        wallet.is_default_spending = data.is_default_spending
+    if data.is_public_visible is not None:
+        wallet.is_public_visible = data.is_public_visible
     if data.is_archived is not None:
         wallet.is_archived = data.is_archived
+        if data.is_archived:
+            wallet.is_default_payout = False
+            wallet.is_default_spending = False
 
     db.commit()
     db.refresh(wallet)
     return wallet
-

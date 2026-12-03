@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { authService, AuthUser } from "./auth-service";
+import { authService, AuthUser, ProfileUpdatePayload } from "./auth-service";
 
 export type User = AuthUser;
 
@@ -9,8 +9,15 @@ interface AuthContextType {
   user: User | null;
   loading: boolean;
   refreshUser: () => Promise<void>;
+  updateProfile: (
+    data: ProfileUpdatePayload
+  ) => Promise<{ success: boolean; error?: string; user?: User }>;
   login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
-  register: (email: string, password: string, display_name: string) => Promise<{ success: boolean; error?: string }>;
+  register: (
+    email: string,
+    password: string,
+    display_name: string
+  ) => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
   revokeAllSessions: () => Promise<{ success: boolean; message?: string }>;
 }
@@ -39,6 +46,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     refreshUser();
   }, []);
+
+  const updateProfile = async (data: ProfileUpdatePayload) => {
+    const res = await authService.updateProfile(data);
+    if (res.data) {
+      setUser(res.data);
+      return { success: true, user: res.data };
+    }
+    return { success: false, error: res.error || "Không thể cập nhật hồ sơ" };
+  };
 
   const login = async (email: string, password: string) => {
     const res = await authService.login(email, password);
@@ -86,6 +102,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         loading,
         refreshUser,
+        updateProfile,
         login,
         register,
         logout,
@@ -104,4 +121,3 @@ export function useAuth() {
   }
   return context;
 }
-

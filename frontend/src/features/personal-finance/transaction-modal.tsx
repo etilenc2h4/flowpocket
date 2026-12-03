@@ -13,6 +13,8 @@ import {
   Tag,
   Wallet as WalletIcon,
   Calendar,
+  Plus,
+  Check,
 } from "lucide-react";
 import { MoneyInput } from "@/components/ui/money-input";
 
@@ -39,24 +41,55 @@ export function TransactionModal({
   };
 
   const [txType, setTxType] = useState<"EXPENSE" | "INCOME">("EXPENSE");
-  const [walletId, setWalletId] = useState(wallets[0]?.id || "");
+  const [walletId, setWalletId] = useState("");
   const [categoryId, setCategoryId] = useState("");
+  const [localCategories, setLocalCategories] = useState<Category[]>(categories);
+  const [addingCategory, setAddingCategory] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [creatingCat, setCreatingCat] = useState(false);
   const [amount, setAmount] = useState<number>(0);
   const [description, setDescription] = useState("");
   const [transactionDate, setTransactionDate] = useState<string>(getNowLocalString());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Đồng bộ ví mặc định khi mở modal
   useEffect(() => {
-    if (wallets.length > 0 && (!walletId || !wallets.find((w) => w.id === walletId))) {
-      setWalletId(wallets[0].id);
-    }
-  }, [wallets, walletId]);
+    setLocalCategories(categories);
+  }, [categories]);
+
+  // Ưu tiên chọn ví chi tiêu mặc định cho EXPENSE hoặc ví nhận tiền mặc định cho INCOME
+  useEffect(() => {
+    if (!isOpen || wallets.length === 0) return;
+    const preferred =
+      txType === "EXPENSE"
+        ? wallets.find((w) => w.is_default_spending) || wallets[0]
+        : wallets.find((w) => w.is_default_payout) || wallets[0];
+    setWalletId(preferred.id);
+  }, [isOpen, wallets, txType]);
 
   if (!isOpen) return null;
 
-  const filteredCategories = categories.filter((c) => c.kind === txType);
+  const filteredCategories = localCategories.filter((c) => c.kind === txType);
+
+  const handleQuickCreateCategory = async () => {
+    const trimmed = newCategoryName.trim();
+    if (!trimmed) return;
+    setCreatingCat(true);
+    setError(null);
+    const res = await personalFinanceService.createCategory({
+      name: trimmed,
+      kind: txType,
+    });
+    setCreatingCat(false);
+    if (res.data) {
+      setLocalCategories((prev) => [...prev, res.data!]);
+      setCategoryId(res.data.id);
+      setNewCategoryName("");
+      setAddingCategory(false);
+    } else {
+      setError(res.error || "Không thể tạo danh mục mới");
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,7 +105,9 @@ export function TransactionModal({
     }
 
     setLoading(true);
-    const txDateIso = transactionDate ? new Date(transactionDate).toISOString() : new Date().toISOString();
+    const txDateIso = transactionDate
+      ? new Date(transactionDate).toISOString()
+      : new Date().toISOString();
 
     const res = await personalFinanceService.createTransaction({
       wallet_id: walletId,
@@ -88,6 +123,8 @@ export function TransactionModal({
       setAmount(0);
       setDescription("");
       setCategoryId("");
+      setAddingCategory(false);
+      setNewCategoryName("");
       setTransactionDate(getNowLocalString());
       onSuccess();
       onClose();
@@ -108,6 +145,7 @@ export function TransactionModal({
             </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
           >
@@ -132,6 +170,7 @@ export function TransactionModal({
               onClick={() => {
                 setTxType("EXPENSE");
                 setCategoryId("");
+                setAddingCategory(false);
               }}
               className={`flex-1 py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 txType === "EXPENSE"
@@ -147,6 +186,7 @@ export function TransactionModal({
               onClick={() => {
                 setTxType("INCOME");
                 setCategoryId("");
+                setAddingCategory(false);
               }}
               className={`flex-1 py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 txType === "INCOME"
@@ -159,7 +199,6 @@ export function TransactionModal({
             </button>
           </div>
 
-          {/* Ô nhập số tiền thông minh */}
           <MoneyInput
             id="personal-tx-amount"
             label="Số tiền (VND)"
@@ -169,11 +208,12 @@ export function TransactionModal({
             onChange={(val) => setAmount(val)}
           />
 
-          {/* Chọn ví nguồn */}
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
               <WalletIcon className="h-3.5 w-3.5 text-slate-500" />
-              <span>Ví giao dịch <span className="text-rose-500">*</span></span>
+              <span>
+                Ví giao dịch <span className="text-rose-500">*</span>
+              </span>
             </label>
             <select
               value={walletId}
@@ -182,18 +222,64 @@ export function TransactionModal({
             >
               {wallets.map((w) => (
                 <option key={w.id} value={w.id}>
-                  {w.name} ({w.current_balance.toLocaleString("vi-VN")} đ)
+                  {w.name}
+                  {w.is_default_spending && txType === "EXPENSE" ? " ★Chi tiêu" : ""}
+                  {w.is_default_payout && txType === "INCOME" ? " ★Nhận tiền" : ""} (
+                  {w.current_balance.toLocaleString("vi-VN")} đ)
                 </option>
               ))}
             </select>
           </div>
 
-          {/* Chọn danh mục */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
-              <Tag className="h-3.5 w-3.5 text-slate-500" />
-              <span>Danh mục phân loại</span>
-            </label>
+          {/* Chọn danh mục + Nút Thêm nhanh danh mục */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                <Tag className="h-3.5 w-3.5 text-slate-500" />
+                <span>Danh mục phân loại</span>
+              </label>
+              <button
+                type="button"
+                onClick={() => setAddingCategory(!addingCategory)}
+                className="text-[11px] font-bold text-sky-600 hover:text-sky-700 flex items-center gap-0.5 cursor-pointer"
+              >
+                <Plus className="h-3 w-3" />
+                <span>{addingCategory ? "Đóng" : "Thêm danh mục"}</span>
+              </button>
+            </div>
+
+            {addingCategory && (
+              <div className="flex items-center gap-1.5 p-2 bg-sky-50 border border-sky-200 rounded-xl">
+                <input
+                  type="text"
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleQuickCreateCategory();
+                    }
+                  }}
+                  placeholder="VD: Nuôi mèo, Sửa xe, Đám cưới..."
+                  maxLength={60}
+                  className="flex-1 px-2.5 py-1.5 text-xs bg-white border border-sky-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+                <button
+                  type="button"
+                  disabled={creatingCat || !newCategoryName.trim()}
+                  onClick={handleQuickCreateCategory}
+                  className="px-2.5 py-1.5 bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold rounded-lg disabled:opacity-50 flex items-center gap-1 cursor-pointer"
+                >
+                  {creatingCat ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Check className="h-3.5 w-3.5" />
+                  )}
+                  <span>Tạo</span>
+                </button>
+              </div>
+            )}
+
             <select
               value={categoryId}
               onChange={(e) => setCategoryId(e.target.value)}
@@ -202,13 +288,12 @@ export function TransactionModal({
               <option value="">-- Không phân loại --</option>
               {filteredCategories.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name}
+                  {c.name} {!c.is_system ? "(Tự tạo)" : ""}
                 </option>
               ))}
             </select>
           </div>
 
-          {/* Mô tả / Ghi chú */}
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
               Ghi chú / Diễn giải
@@ -222,7 +307,6 @@ export function TransactionModal({
             />
           </div>
 
-          {/* Ngày giờ giao dịch */}
           <div>
             <div className="flex items-center justify-between mb-1">
               <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
@@ -245,7 +329,6 @@ export function TransactionModal({
             />
           </div>
 
-          {/* Footer Actions */}
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
             <button
               type="button"

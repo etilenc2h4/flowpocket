@@ -163,7 +163,17 @@ export function usePersonalFinance() {
           t.transaction_type === "GROUP_SETTLEMENT_PAID" ||
           t.transaction_type === "FUND_CONTRIBUTION"
       )
-      .reduce((sum, t) => sum + t.amount, 0);
+      .reduce((sum, t) => {
+        if (t.transaction_type === "EXPENSE" && t.splits && t.splits.length > 0) {
+          return (
+            sum +
+            t.splits
+              .filter((sp) => !sp.peer_debt_id)
+              .reduce((s, sp) => s + sp.amount, 0)
+          );
+        }
+        return sum + t.amount;
+      }, 0);
   }, [displayedTransactions]);
 
   const filteredTotalIncome = useMemo(() => {

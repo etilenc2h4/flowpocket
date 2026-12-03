@@ -4,12 +4,10 @@ import { useState, useEffect } from "react";
 import {
   Wallet,
   Users,
+  BookOpen,
   ShieldCheck,
-  CheckCircle2,
-  Lock,
   User,
   UserPlus,
-  ArrowRight,
   LogOut,
   Sparkles,
   Layers,
@@ -21,12 +19,14 @@ import { LoginForm } from "@/features/auth/login-form";
 import { RegisterForm } from "@/features/auth/register-form";
 import { UserProfile } from "@/features/auth/user-profile";
 import { PersonalDashboard } from "@/features/personal-finance/personal-dashboard";
+import { DebtDashboard } from "@/features/debts/debt-dashboard";
 import { GroupDashboard } from "@/features/groups/group-dashboard";
+import { NotificationBell } from "@/features/notifications/components/notification-bell";
 
 function AppContent() {
   const { user, loading: authLoading, logout } = useAuth();
   const [activeTab, setActiveTab] = useState<"login" | "register">("login");
-  const [financeTab, setFinanceTab] = useState<"personal" | "groups">("personal");
+  const [financeTab, setFinanceTab] = useState<"personal" | "debts" | "groups">("personal");
   const [showProfile, setShowProfile] = useState(false);
 
   useEffect(() => {
@@ -35,6 +35,10 @@ function AppContent() {
       const token = params.get("join_token");
       if (token) {
         localStorage.setItem("pending_join_token", token);
+      }
+      const tab = params.get("tab");
+      if (tab === "debts" || tab === "groups" || tab === "personal") {
+        setFinanceTab(tab);
       }
     }
   }, []);
@@ -84,6 +88,18 @@ function AppContent() {
               </button>
 
               <button
+                onClick={() => setFinanceTab("debts")}
+                className={`py-1 px-3 text-xs font-semibold rounded-md transition-all flex items-center gap-1.5 cursor-pointer ${
+                  financeTab === "debts"
+                    ? "bg-white text-emerald-700 shadow-xs"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                <span>Sổ nợ 1-1</span>
+              </button>
+
+              <button
                 onClick={() => setFinanceTab("groups")}
                 className={`py-1 px-3 text-xs font-semibold rounded-md transition-all flex items-center gap-1.5 cursor-pointer ${
                   financeTab === "groups"
@@ -99,7 +115,14 @@ function AppContent() {
 
           {/* User Profile Bar / Auth status */}
           {user ? (
-            <div className="relative flex items-center gap-2">
+            <div className="relative flex items-center gap-1.5 sm:gap-2">
+              <NotificationBell
+                onNavigateTab={(tab) => {
+                  setFinanceTab(tab);
+                  setShowProfile(false);
+                }}
+              />
+
               <button
                 onClick={() => setShowProfile(true)}
                 className="flex items-center gap-2 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition cursor-pointer"
@@ -168,6 +191,8 @@ function AppContent() {
             <div className="animate-in fade-in duration-200">
               {financeTab === "personal" ? (
                 <PersonalDashboard />
+              ) : financeTab === "debts" ? (
+                <DebtDashboard />
               ) : (
                 <GroupDashboard currentUserId={user.id} />
               )}
@@ -309,6 +334,20 @@ function AppContent() {
           >
             <Wallet className="h-5 w-5 mb-0.5" />
             <span>Cá nhân</span>
+          </button>
+          <button
+            onClick={() => {
+              setFinanceTab("debts");
+              setShowProfile(false);
+            }}
+            className={`flex flex-col items-center justify-center flex-1 py-1 text-[11px] font-semibold transition ${
+              financeTab === "debts" && !showProfile
+                ? "text-emerald-600"
+                : "text-slate-400 hover:text-slate-600"
+            }`}
+          >
+            <BookOpen className="h-5 w-5 mb-0.5" />
+            <span>Sổ nợ</span>
           </button>
           <button
             onClick={() => {

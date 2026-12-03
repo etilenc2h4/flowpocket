@@ -33,6 +33,10 @@ class Settings(BaseSettings):
         "http://127.0.0.1:3001",
     ]
 
+    VAPID_PUBLIC_KEY: str = ""
+    VAPID_PRIVATE_KEY: str = ""
+    VAPID_SUBJECT: str = "mailto:support@flowpocket.local"
+
     model_config = SettingsConfigDict(
         env_file=(".env", "../.env"),
         env_file_encoding="utf-8",
